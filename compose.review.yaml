@@ -1,0 +1,70 @@
+name: miza-review09
+x-app: &app
+  image: miza-review:0.9.6
+  pull_policy: never
+  init: true
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: miza
+      POSTGRES_DB: miza_review09
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run INSTALL first}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U miza -d miza_review09 -h 127.0.0.1"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+  worker:
+    <<: *app
+    command: ["node","dist/worker.js"]
+    environment:
+      REDIS_HOST: redis
+      DATABASE_URL: postgresql://miza:${DB_PASSWORD}@db:5432/miza_review09
+      SMTP_HOST: mailpit
+      WEB_URL: http://localhost:${WEB_PORT:-3000}
+    depends_on:
+      db: {condition: service_healthy}
+      mailpit: {condition: service_started}
+      redis: {condition: service_healthy}
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ["127.0.0.1:${MAIL_PORT:-8025}:8025"]
+  api:
+    <<: *app
+    environment:
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?Run demo}
+      JWT_SECRET: ${JWT_SECRET:?Run installer}
+      SMTP_HOST: mailpit
+      MAIL_PORT: ${MAIL_PORT:-8025}
+      DATABASE_URL: postgresql://miza:${DB_PASSWORD}@db:5432/miza_review09
+      REDIS_HOST: redis
+    command: ["sh","-ec","./node_modules/.bin/prisma migrate deploy && node dist/seed.js && node dist/demo.js && exec node dist/main.js"]
+    depends_on:
+      mailpit: {condition: service_started}
+      db: {condition: service_healthy}
+      worker: {condition: service_started}
+    ports: ["127.0.0.1:${API_PORT:-4000}:4000"]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 4s
+      timeout: 5s
+      retries: 30
+  web:
+    <<: *app
+    build: .
+    depends_on:
+      api: {condition: service_healthy}
+    ports: ["127.0.0.1:${WEB_PORT:-3000}:3000"]
+volumes:
+  data:
+    name: miza_review09_pg16

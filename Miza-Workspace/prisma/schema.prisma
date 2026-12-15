@@ -1,0 +1,279 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Person {
+  requests    Event[]      @relation("requester")
+  notices     Notice[]
+  attendance  Attendance[]
+  companions  Companion[]
+  account     Account?
+  id          String       @id
+  name        String
+  events      Event[]
+  invitations Invitation[]
+}
+
+model Room {
+  meetLink String?
+  siteId   String  @default("hq")
+  site     Unit    @relation(fields: [siteId], references: [id])
+  location String  @default("")
+  active   Boolean @default(true)
+  revision Int     @default(0)
+  id       String  @id
+  name     String
+  events   Event[]
+}
+
+enum Kind {
+  HOLD
+  PERSONAL
+  DIRECT
+  ONLINE
+  HYBRID
+}
+
+model Event {
+  plannedEnd DateTime? @db.Timestamptz(3)
+  requestedAt DateTime? @db.Timestamptz(3)
+  requester       Person?      @relation("requester", fields: [requesterId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  requesterId     String?
+  route           String?
+  priority        Boolean      @default(false)
+  decision        String?
+  escalated       Boolean      @default(false)
+  occurred        Boolean      @default(false)
+  notices         Notice[]
+  reviews         Review[]
+  hostId          String?
+  finalizedAt     DateTime?    @db.Timestamptz(3)
+  finalizedBy     String?
+  attendance      Attendance[]
+  description     String       @default("")
+  link            String?
+  state           String       @default("SCHEDULED")
+  urgentReason    String?
+  sourceId        String?
+  requestedRoomId String?
+  cancelReason    String?
+  revision        Int          @default(0)
+  deletedAt       DateTime?
+  organization    String?
+  completed       Boolean      @default(false)
+  proposal        Boolean      @default(false)
+  companions      Companion[]
+  id              String       @id
+  title           String
+  kind            Kind
+  start           DateTime     @db.Timestamptz(3)
+  end             DateTime     @db.Timestamptz(3)
+  ownerId         String
+  owner           Person       @relation(fields: [ownerId], references: [id])
+  roomId          String?
+  room            Room?        @relation(fields: [roomId], references: [id])
+  place           String?
+  invitations     Invitation[]
+
+  @@index([ownerId, start])
+  @@index([start])
+}
+
+enum Reply {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+model Invitation {
+  declineReason String?
+  respondedAt   DateTime? @db.Timestamptz(3)
+  supplemental  Boolean   @default(false)
+  addedAt       DateTime? @db.Timestamptz(3)
+  required      Boolean   @default(false)
+  blocked       Boolean   @default(false)
+  eventId       String
+  personId      String
+  event         Event     @relation(fields: [eventId], references: [id])
+  person        Person    @relation(fields: [personId], references: [id])
+  reply         Reply     @default(PENDING)
+
+  @@id([personId, eventId])
+}
+
+model Account {
+  theme String @default("christmas")
+  mustChangePassword Boolean @default(false)
+  nameRequests NameRequest[] @relation("NameApplicant")
+  reviewedNames NameRequest[] @relation("NameReviewer")
+  overrides    PermissionOverride[]
+  scopeId      String?
+  scope        Unit?                @relation("accessScope", fields: [scopeId], references: [id], onDelete: Restrict)
+  id           String               @id
+  person       Person               @relation(fields: [id], references: [id])
+  email        String               @unique
+  passwordHash String
+  company      String
+  department   String
+  position     String
+  phone        String
+  employer     Unit                 @relation("employer", fields: [company], references: [id])
+  division     Unit                 @relation("division", fields: [department], references: [id])
+  job          Unit                 @relation("job", fields: [position], references: [id])
+  officeId     String?
+  office       Unit?                @relation("office", fields: [officeId], references: [id])
+  locked       Boolean              @default(false)
+  lockReason   String?
+  revision     Int                  @default(0)
+  grants       Grant[]
+  role         String               @default("EMPLOYEE")
+  verified     Boolean              @default(false)
+  codeHash     String?
+  expires      DateTime?
+  attempts     Int                  @default(0)
+  sessions     Session[]
+}
+
+model Session {
+  id          String   @id @default(uuid())
+  accountId   String
+  account     Account  @relation(fields: [accountId], references: [id])
+  refreshHash String   @unique
+  expires     DateTime
+
+  @@index([accountId])
+}
+
+model Unit {
+  scoped      Account[] @relation("accessScope")
+  rooms       Room[]
+  id          String    @id @default(uuid())
+  kind        String
+  name        String
+  parentId    String?
+  parent      Unit?     @relation("tree", fields: [parentId], references: [id])
+  children    Unit[]    @relation("tree")
+  active      Boolean   @default(true)
+  revision    Int       @default(0)
+  companies   Account[] @relation("employer")
+  departments Account[] @relation("division")
+  positions   Account[] @relation("job")
+  offices     Account[] @relation("office")
+}
+
+model Grant {
+  accountId  String
+  account    Account @relation(fields: [accountId], references: [id])
+  permission String
+
+  @@id([accountId, permission])
+}
+
+model AdminLog {
+  id     String   @id @default(uuid())
+  actor  String
+  target String
+  action String
+  at     DateTime @default(now())
+}
+
+model Companion {
+  id       String  @id @default(uuid())
+  eventId  String
+  event    Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  personId String?
+  person   Person? @relation(fields: [personId], references: [id])
+  name     String
+
+  @@index([eventId])
+}
+
+model Attendance {
+  absenceReason String? @db.VarChar(500)
+  eventId  String
+  personId String
+  present  Boolean
+  markedAt DateTime @db.Timestamptz(3)
+  markedBy String
+  event    Event    @relation(fields: [eventId], references: [id])
+  person   Person   @relation(fields: [personId], references: [id])
+
+  @@id([eventId, personId])
+}
+
+model Notice {
+  priorityId String?
+  @@index([priorityId])
+  id          String    @id @default(uuid())
+  eventId     String
+  event       Event     @relation(fields: [eventId], references: [id])
+  personId    String
+  person      Person    @relation(fields: [personId], references: [id])
+  message     String
+  createdAt   DateTime  @default(now())
+  seenAt      DateTime?
+  status      String    @default("QUEUED")
+  attempts    Int       @default(0)
+  nextAttempt DateTime  @default(now())
+  error       String?
+  sentAt      DateTime?
+
+  @@index([status, nextAttempt])
+  @@index([personId, createdAt])
+  @@index([eventId])
+}
+
+model Review {
+  id      String   @id @default(uuid())
+  eventId String
+  event   Event    @relation(fields: [eventId], references: [id])
+  actor   String
+  action  String
+  note    String
+  related String?
+  at      DateTime @default(now())
+
+  @@index([eventId, at])
+}
+
+model PermissionOverride {
+  accountId String
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  code      String
+  level     String
+
+  @@id([accountId, code])
+}
+
+model AccessChange {
+  id        String   @id @default(uuid())
+  accountId String
+  actorId   String
+  reason    String
+  previous  Json
+  updated   Json
+  at        DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([accountId, at])
+}
+
+model NameRequest {
+  id String @id @default(uuid())
+  applicantId String
+  applicant Account @relation("NameApplicant",fields:[applicantId],references:[id])
+  oldName String
+  newName String
+  status String @default("PENDING")
+  createdAt DateTime @default(now())
+  reviewerId String?
+  reviewer Account? @relation("NameReviewer",fields:[reviewerId],references:[id])
+  reviewedAt DateTime?
+  note String?
+  @@index([applicantId,createdAt])
+  @@index([status,createdAt])
+}
