@@ -1,8 +1,0 @@
-{
-  "version": "2.0.0",
-  "tasks": [
-    {"label":"Miza – Cài đặt","type":"shell","command":".\\01-CAI-DAT.bat","problemMatcher":[]},
-    {"label":"Miza – Khởi động","type":"shell","command":".\\02-KHOI-DONG.bat","problemMatcher":[]},
-    {"label":"Miza – Dừng","type":"shell","command":".\\03-DUNG-HE-THONG.bat","problemMatcher":[]}
-  ]
-}
